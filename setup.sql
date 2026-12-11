@@ -1,8 +1,7 @@
 
 -- demo user
 
-CREATE SETTINGS PROFILE `demo` SETTINGS readonly = 1 CHANGEABLE_IN_READONLY min=1 max=1, add_http_cors_header = true, max_execution_time = 60., max_rows_to_read = 10000000000, max_bytes_to_read = 1000000000000, max_network_bandwidth = 25000000, max_memory_usage = 20000000000, max_bytes_before_external_group_by = 10000000000, max_result_rows = 1000, max_result_bytes = 10000000, result_overflow_mode = 'break' CHANGEABLE_IN_READONLY, read_overflow_mode = 'break' CHANGEABLE_IN_READONLY, enable_http_compression = true, use_query_cache = false, max_block_size = 65409 CHANGEABLE_IN_READONLY, allow_experimental_analyzer = true CHANGEABLE_IN_READONLY TO demo_role
-
+CREATE SETTINGS PROFILE `demo` DROP ALL SETTINGS, DROP ALL PROFILES, ADD SETTINGS use_query_condition_cache = true MIN false MAX true CHANGEABLE_IN_READONLY, add_http_cors_header = true, max_execution_time = 60., max_rows_to_read = 1000000000 MIN 0 MAX 1000000000 CHANGEABLE_IN_READONLY, max_bytes_to_read = 50000000000 MIN 1 MAX 50000000000 CHANGEABLE_IN_READONLY, max_network_bandwidth = 500000000, max_memory_usage = 30000000000, max_bytes_before_external_group_by = 20000000000, max_result_rows = 1000 MIN 0 MAX 1000 CHANGEABLE_IN_READONLY, max_result_bytes = 10000000, read_overflow_mode = 'break' CHANGEABLE_IN_READONLY, enable_http_compression = true, use_query_cache = false, max_block_size = 10000 MIN 1 MAX 10000 CHANGEABLE_IN_READONLY, allow_experimental_analyzer = true CHANGEABLE_IN_READONLY, date_time_output_format = 'simple' CHANGEABLE_IN_READONLY, enable_parallel_replicas = 0 CHANGEABLE_IN_READONLY, max_parallel_replicas = 3 MIN 1 MAX 3, log_comment = '' CHANGEABLE_IN_READONLY, optimize_use_projections = true CHANGEABLE_IN_READONLY TO demo_role
 CREATE ROLE demo_role SETTINGS PROFILE `demo`
 
 CREATE USER demo IDENTIFIED WITH double_sha1_hash BY 'BE1BDEC0AA74B4DCB079943E70528096CCA985F8' DEFAULT ROLE demo_role
@@ -113,6 +112,5 @@ GRANT SELECT ON system.settings_profile_elements TO monitor_admin;
 GRANT SELECT ON system.settings_profiles TO monitor_admin;
 
 -- quotas
-
-CREATE QUOTA demo KEYED BY ip_address FOR INTERVAL 1 hour MAX queries = 60, result_rows = 3000000000, read_rows = 3000000000000, execution_time = 6000 TO demo
+CREATE QUOTA demo KEYED BY ip_address FOR INTERVAL 1 hour MAX queries = 60, query_selects = 60, result_rows = 60000, result_bytes = 600000000, read_rows = 10000000000, read_bytes = 500000000000, execution_time = 600, queries_per_normalized_hash = 20 TO demo
 CREATE QUOTA monitor KEYED BY ip_address FOR INTERVAL 1 hour MAX queries = 1200 TO monitor

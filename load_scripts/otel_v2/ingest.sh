@@ -4,7 +4,8 @@
 CLICKHOUSE_USER="${CLICKHOUSE_USER:-default}"
 CLICKHOUSE_PASSWORD="${CLICKHOUSE_PASSWORD}"
 CLICKHOUSE_DATABASE="${CLICKHOUSE_DATABASE:-otel_v2_temp}"
-CLICKHOUSE_HOST="sql-clickhouse.clickhouse.com"
+CLICKHOUSE_DATABASE_SOURCE="${CLICKHOUSE_DATABASE_SOURCE:-otel_v2_source}"
+CLICKHOUSE_HOST="${CLICKHOUSE_HOST:-sql-clickhouse.clickhouse.com}"
 HOURS="${HOURS:-29}"
 MAX_RETRIES=5
 SLEEP_TIME=1  
@@ -33,6 +34,8 @@ for ((i=1; i<=MAX_RETRIES; i++)); do
   fi
 done
 
+set -euo pipefail
+
 # Create database if it doesn't exist
 clickhouse client \
   --secure --host="$CLICKHOUSE_HOST" \
@@ -52,7 +55,7 @@ tables=(
   "hyperdx_sessions"
 )
 
-# Create each table from otel_v2_source
+# Create each table from the source
 for table in "${tables[@]}"; do
   # creating table in case it doesn't exist
   echo "Creating ${CLICKHOUSE_DATABASE}.${table}"
@@ -60,13 +63,13 @@ for table in "${tables[@]}"; do
     --secure --host="$CLICKHOUSE_HOST" \
     --user="$CLICKHOUSE_USER" \
     --password="$CLICKHOUSE_PASSWORD" \
-    --query="CREATE TABLE IF NOT EXISTS ${CLICKHOUSE_DATABASE}.${table} AS otel_v2_source.${table}"
+    --query="CREATE TABLE IF NOT EXISTS ${CLICKHOUSE_DATABASE}.${table} AS ${CLICKHOUSE_DATABASE_SOURCE}.${table}"
   echo "Creating ${CLICKHOUSE_DATABASE}.${table}_temp"
   clickhouse client \
     --secure --host="$CLICKHOUSE_HOST" \
     --user="$CLICKHOUSE_USER" \
     --password="$CLICKHOUSE_PASSWORD" \
-    --query="CREATE TABLE IF NOT EXISTS ${CLICKHOUSE_DATABASE}.${table}_temp AS otel_v2_source.${table}"
+    --query="CREATE TABLE IF NOT EXISTS ${CLICKHOUSE_DATABASE}.${table}_temp AS ${CLICKHOUSE_DATABASE_SOURCE}.${table}"
 done
 
 echo "Database '$CLICKHOUSE_DATABASE' and tables created"
@@ -96,7 +99,7 @@ clickhouse client \
             min(Timestamp),
             min(TimestampTime),
             '${START_TIME}'::DateTime AS start
-        FROM otel_v2_source.otel_logs
+        FROM ${CLICKHOUSE_DATABASE_SOURCE}.otel_logs
     ) AS times
     SELECT
         (times.3) + toIntervalNanosecond(dateDiff('nanosecond', times.1, Timestamp)) AS Timestamp,
@@ -115,7 +118,7 @@ clickhouse client \
         ScopeVersion,
         ScopeAttributes,
         LogAttributes
-    FROM otel_v2_source.otel_logs"
+    FROM ${CLICKHOUSE_DATABASE_SOURCE}.otel_logs"
 
 echo "OK"
 
@@ -130,7 +133,7 @@ clickhouse client \
         SELECT
             min(Timestamp),
             '${START_TIME}'::DateTime AS start
-        FROM otel_v2_source.otel_traces
+        FROM ${CLICKHOUSE_DATABASE_SOURCE}.otel_traces
     ) AS times
     SELECT
         (times.2) + toIntervalNanosecond(dateDiff('nanosecond', times.1, Timestamp)) AS Timestamp,
@@ -155,7 +158,7 @@ clickhouse client \
         Links.SpanId,
         Links.TraceState,
         Links.Attributes
-    FROM otel_v2_source.otel_traces"
+    FROM ${CLICKHOUSE_DATABASE_SOURCE}.otel_traces"
 
 echo "OK"
 
@@ -172,7 +175,7 @@ clickhouse client \
                 min(StartTimeUnix),
                 min(TimeUnix),
                 '${START_TIME}'::DateTime AS start
-            FROM otel_v2_source.otel_metrics_gauge WHERE StartTimeUnix > '1970-01-01'
+            FROM ${CLICKHOUSE_DATABASE_SOURCE}.otel_metrics_gauge WHERE StartTimeUnix > '1970-01-01'
         ) AS times
     SELECT ResourceAttributes, ResourceSchemaUrl, ScopeName, ScopeVersion, ScopeAttributes, ScopeDroppedAttrCount, ScopeSchemaUrl, ServiceName, MetricName, MetricDescription, MetricUnit, Attributes,
     if (StartTimeUnix = '1970-01-01 00:00:00.000000000', StartTimeUnix, (times.3) + toIntervalNanosecond(dateDiff('nanosecond', times.1, StartTimeUnix))) AS StartTimeUnix,
@@ -184,7 +187,7 @@ clickhouse client \
     Exemplars.Value,
     Exemplars.SpanId,
     Exemplars.TraceId
-    FROM otel_v2_source.otel_metrics_gauge"
+    FROM ${CLICKHOUSE_DATABASE_SOURCE}.otel_metrics_gauge"
 
 echo "OK"
 
@@ -200,7 +203,7 @@ clickhouse client \
             min(StartTimeUnix),
             min(TimeUnix),
             '${START_TIME}'::DateTime AS start
-        FROM otel_v2_source.otel_metrics_histogram
+        FROM ${CLICKHOUSE_DATABASE_SOURCE}.otel_metrics_histogram
         WHERE StartTimeUnix > '1970-01-01'
     ) AS times
     SELECT
@@ -231,7 +234,7 @@ clickhouse client \
         Min,
         Max,
         AggregationTemporality
-    FROM otel_v2_source.otel_metrics_histogram"
+    FROM ${CLICKHOUSE_DATABASE_SOURCE}.otel_metrics_histogram"
 
 echo "OK"
 
@@ -247,7 +250,7 @@ clickhouse client \
             min(StartTimeUnix),
             min(TimeUnix),
             '${START_TIME}'::DateTime AS start
-        FROM otel_v2_source.otel_metrics_sum
+        FROM ${CLICKHOUSE_DATABASE_SOURCE}.otel_metrics_sum
         WHERE StartTimeUnix > '1970-01-01'
     ) AS times
     SELECT
@@ -274,7 +277,7 @@ clickhouse client \
         Exemplars.TraceId,
         AggregationTemporality,
         IsMonotonic
-    FROM otel_v2_source.otel_metrics_sum"
+    FROM ${CLICKHOUSE_DATABASE_SOURCE}.otel_metrics_sum"
 
 echo "OK"
 
@@ -290,7 +293,7 @@ clickhouse client \
             min(StartTimeUnix),
             min(TimeUnix),
             '${START_TIME}'::DateTime AS start
-        FROM otel_v2_source.otel_metrics_summary
+        FROM ${CLICKHOUSE_DATABASE_SOURCE}.otel_metrics_summary
         WHERE StartTimeUnix > '1970-01-01'
     ) AS times
     SELECT
@@ -313,7 +316,7 @@ clickhouse client \
         ValueAtQuantiles.Quantile,
         ValueAtQuantiles.Value,
         Flags
-    FROM otel_v2_source.otel_metrics_summary"
+    FROM ${CLICKHOUSE_DATABASE_SOURCE}.otel_metrics_summary"
 
 echo "OK"
 
@@ -329,7 +332,7 @@ clickhouse client \
             min(StartTimeUnix),
             min(TimeUnix),
             '${START_TIME}'::DateTime AS start
-        FROM otel_v2_source.otel_metrics_exponential_histogram
+        FROM ${CLICKHOUSE_DATABASE_SOURCE}.otel_metrics_exponential_histogram
         WHERE StartTimeUnix > '1970-01-01'
     ) AS times
     SELECT
@@ -364,7 +367,7 @@ clickhouse client \
         Min,
         Max,
         AggregationTemporality
-    FROM otel_v2_source.otel_metrics_exponential_histogram"
+    FROM ${CLICKHOUSE_DATABASE_SOURCE}.otel_metrics_exponential_histogram"
 
 echo "OK"
 
@@ -381,7 +384,7 @@ clickhouse client \
                 min(Timestamp),
                 min(TimestampTime),
                 '${START_TIME}'::DateTime AS start
-            FROM otel_v2_source.hyperdx_sessions 
+            FROM ${CLICKHOUSE_DATABASE_SOURCE}.hyperdx_sessions 
         ) AS times
     SELECT
         (times.3) + toIntervalNanosecond(dateDiff('nanosecond', times.1, Timestamp)) AS Timestamp,
@@ -400,7 +403,7 @@ clickhouse client \
         ScopeVersion,
         ScopeAttributes,
         LogAttributes
-    FROM otel_v2_source.hyperdx_sessions"
+    FROM ${CLICKHOUSE_DATABASE_SOURCE}.hyperdx_sessions"
 
 echo "OK"
 
