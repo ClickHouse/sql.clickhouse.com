@@ -1,0 +1,58 @@
+steps:
+- name: 'gcr.io/cloud-builders/docker'
+  entrypoint: 'bash'
+  args: ['-c', 'docker pull gcr.io/$PROJECT_ID/ch-clockbench:latest || exit 0']
+- name: 'gcr.io/cloud-builders/docker'
+  args: [
+            'build',
+            '-t', 'gcr.io/$PROJECT_ID/ch-clockbench:latest',
+            '--cache-from', 'gcr.io/$PROJECT_ID/ch-clockbench:latest',
+            '.'
+        ]
+- name: 'gcr.io/cloud-builders/docker'
+  args: ['push', 'gcr.io/$PROJECT_ID/ch-clockbench:latest']
+- name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+  entrypoint: 'gcloud'
+  args: [
+            'run', 'jobs', 'deploy', 'ch-clockbench',
+            '--image', 'gcr.io/$PROJECT_ID/ch-clockbench:latest',
+            '--region', '${_REGION}',
+            '--cpu', '4',
+            '--memory', '16Gi',
+            '--tasks', '1',
+            '--parallelism', '1',
+            '--max-retries', '0',
+            '--task-timeout', '23h'
+        ]
+- name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+  entrypoint: 'bash'
+  args:
+  - '-euc'
+  - |
+    if gcloud scheduler jobs describe ch-clockbench-scheduler-trigger \
+      --location="${_REGION}" >/dev/null 2>&1; then
+      gcloud scheduler jobs update http ch-clockbench-scheduler-trigger \
+        --location="${_REGION}" \
+        --schedule="${_SCHEDULE}" \
+        --time-zone="${_TIME_ZONE}" \
+        --uri="https://run.googleapis.com/v2/projects/$PROJECT_ID/locations/${_REGION}/jobs/ch-clockbench:run" \
+        --http-method=POST \
+        --oauth-service-account-email="$PROJECT_NUMBER-compute@developer.gserviceaccount.com" \
+        --attempt-deadline=320s \
+        --max-retry-attempts=0
+    else
+      gcloud scheduler jobs create http ch-clockbench-scheduler-trigger \
+        --location="${_REGION}" \
+        --schedule="${_SCHEDULE}" \
+        --time-zone="${_TIME_ZONE}" \
+        --uri="https://run.googleapis.com/v2/projects/$PROJECT_ID/locations/${_REGION}/jobs/ch-clockbench:run" \
+        --http-method=POST \
+        --oauth-service-account-email="$PROJECT_NUMBER-compute@developer.gserviceaccount.com" \
+        --attempt-deadline=320s \
+        --max-retry-attempts=0
+    fi
+substitutions:
+  _REGION: 'us-central1'
+  _SCHEDULE: '0 3 * * *'
+  _TIME_ZONE: 'Etc/UTC'
+images: ['gcr.io/$PROJECT_ID/ch-clockbench:latest']

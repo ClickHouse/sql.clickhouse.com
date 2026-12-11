@@ -61,9 +61,20 @@ async def fetch_maxitem(session: aiohttp.ClientSession) -> int:
 
 async def download_batch(session: aiohttp.ClientSession, start_id: int, end_id: int) -> List[dict]:
     """Download a batch of items in parallel."""
-    tasks = [fetch_item(session, item_id) for item_id in range(start_id, end_id + 1)]
+    total = end_id - start_id + 1
+    completed = 0
+    results = []
+
+    async def fetch_and_track(item_id: int):
+        nonlocal completed
+        result = await fetch_item(session, item_id)
+        completed += 1
+        if completed % BATCH_SIZE == 0 or completed == total:
+            logger.info(f"  Fetched {completed}/{total} items in current block")
+        return result
+
+    tasks = [fetch_and_track(item_id) for item_id in range(start_id, end_id + 1)]
     results = await asyncio.gather(*tasks)
-    # Filter out None values and non-valid items
     return [item for item in results if item and isinstance(item, dict)]
 
 
@@ -133,6 +144,7 @@ async def main():
         start_id = int(args[0])
         logger.info(f"Starting from ID (parameter): {start_id}")
     else:
+        logger.info(f"Connecting to ClickHouse at {CH_HOST}:{CH_PORT} ...")
         result = client.execute(f"SELECT max(id) FROM {TABLE_NAME}")
         last_id = result[0][0] if result and result[0][0] else 0
         start_id = last_id + 1

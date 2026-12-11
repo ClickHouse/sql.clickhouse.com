@@ -1,0 +1,7 @@
+.gcloudignore
+.git
+.git/**
+.gitignore
+README.md
+deploy.sh
+env.example
